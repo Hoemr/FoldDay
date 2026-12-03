@@ -2,7 +2,7 @@
 
 **Keep your MacBook awake with the lid closed and the built-in backlight off.**
 
-FoldDay is a native macOS menu bar app for unattended tasks and computer-use agents. When the lid is open, selected Bluetooth devices can lock your Mac as you leave and unlock your session when you return.
+FoldDay is a native macOS menu bar app for unattended tasks and computer-use agents. With the lid open or an external display connected, selected Bluetooth devices can lock your Mac as you leave and unlock your session when you return.
 
 [Install](#install) · [Quick start](#quick-start) · [简体中文](README.zh-CN.md)
 
@@ -13,7 +13,7 @@ The preview shows sample devices and signal readings.
 ## What FoldDay does
 
 - **Closed-lid keep-awake.** Keep macOS running on battery with the built-in backlight at zero. Reopening the lid restores its prior brightness. FoldDay is designed for use without an external display.
-- **Bluetooth proximity lock and unlock.** Add BLE devices in FoldDay, see each device’s RSSI, and tune thresholds and departure delay. Closed-lid mode pauses proximity actions.
+- **Bluetooth proximity lock and unlock.** Add BLE devices in FoldDay, see each device’s RSSI, and tune thresholds and departure delay. Proximity stays available with the lid open or an external display connected.
 - **Battery protection and launch at login.** Pause keep-awake below a configurable battery level, set to 20% by default. Turning keep-awake off or quitting restores the normal sleep policy.
 
 ## Install

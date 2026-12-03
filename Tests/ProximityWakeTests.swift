@@ -3,6 +3,13 @@ import Foundation
 @main
 enum ProximityWakeTests {
     static func main() {
+        precondition(MacStatus(lidClosed: false, onBattery: true, batteryPercent: 80,
+                               hasExternalDisplay: false).desktopAvailable)
+        precondition(MacStatus(lidClosed: true, onBattery: false, batteryPercent: 80,
+                               hasExternalDisplay: true).desktopAvailable)
+        precondition(!MacStatus(lidClosed: true, onBattery: false, batteryPercent: 80,
+                                hasExternalDisplay: false).desktopAvailable)
+
         var device = ProximityEvidence()
         device.observe(rssi: -59, now: 0, unlockRSSI: -85, lockRSSI: -85)
         device.observe(rssi: -59, now: 1, unlockRSSI: -85, lockRSSI: -85)

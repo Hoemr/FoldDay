@@ -8,12 +8,17 @@ struct MacStatus {
     let lidClosed: Bool?
     let onBattery: Bool?
     let batteryPercent: Int?
+    let hasExternalDisplay: Bool
+
+    var desktopAvailable: Bool { lidClosed == false || hasExternalDisplay }
 
     static func read() -> Self {
         let lid = rootFlag("AppleClamshellState")
+        // Online displays include sleeping displays, which can still be woken.
+        let external = onlineDisplays().contains { CGDisplayIsBuiltin($0) == 0 }
         guard let snapshot = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
               let sources = IOPSCopyPowerSourcesList(snapshot)?.takeRetainedValue() as? [AnyObject] else {
-            return Self(lidClosed: lid, onBattery: nil, batteryPercent: nil)
+            return Self(lidClosed: lid, onBattery: nil, batteryPercent: nil, hasExternalDisplay: external)
         }
         let source = IOPSGetProvidingPowerSourceType(snapshot)?.takeUnretainedValue() as String?
         let onBattery: Bool? = source == kIOPSACPowerValue ? false : (source == kIOPSBatteryPowerValue ? true : nil)
@@ -22,9 +27,10 @@ struct MacStatus {
                   battery[kIOPSTypeKey] as? String == kIOPSInternalBatteryType,
                   let current = battery[kIOPSCurrentCapacityKey] as? Int,
                   let maximum = battery[kIOPSMaxCapacityKey] as? Int, maximum > 0 else { continue }
-            return Self(lidClosed: lid, onBattery: onBattery, batteryPercent: current * 100 / maximum)
+            return Self(lidClosed: lid, onBattery: onBattery, batteryPercent: current * 100 / maximum,
+                        hasExternalDisplay: external)
         }
-        return Self(lidClosed: lid, onBattery: onBattery, batteryPercent: nil)
+        return Self(lidClosed: lid, onBattery: onBattery, batteryPercent: nil, hasExternalDisplay: external)
     }
 
     func canStayAwake(onBattery allowBattery: Bool, minimum: Int?) -> Bool {
@@ -34,6 +40,13 @@ struct MacStatus {
         guard let minimum else { return true }
         return batteryPercent.map { $0 >= minimum } ?? false
     }
+}
+
+private func onlineDisplays() -> ArraySlice<CGDirectDisplayID> {
+    var displays = [CGDirectDisplayID](repeating: 0, count: 32)
+    var count: UInt32 = 0
+    guard CGGetOnlineDisplayList(UInt32(displays.count), &displays, &count) == .success else { return [] }
+    return displays.prefix(Int(count))
 }
 
 final class HardwareEvents {
@@ -47,7 +60,8 @@ final class HardwareEvents {
 
     private static let displayChanged: CGDisplayReconfigurationCallBack = { _, flags, context in
         guard let context, !flags.contains(.beginConfigurationFlag),
-              !flags.intersection([.addFlag, .enabledFlag, .desktopShapeChangedFlag]).isEmpty else { return }
+              !flags.intersection([.addFlag, .removeFlag, .enabledFlag, .disabledFlag, .desktopShapeChangedFlag]).isEmpty
+        else { return }
         let events = Unmanaged<HardwareEvents>.fromOpaque(context).takeUnretainedValue()
         DispatchQueue.main.async { [weak events] in events?.changed() }
     }
@@ -112,10 +126,7 @@ final class Backlight {
     deinit { dlclose(framework) }
 
     private func builtInDisplay() -> CGDirectDisplayID? {
-        var displays = [CGDirectDisplayID](repeating: 0, count: 32)
-        var count: UInt32 = 0
-        if CGGetOnlineDisplayList(UInt32(displays.count), &displays, &count) == .success,
-           let display = displays.prefix(Int(count)).first(where: { CGDisplayIsBuiltin($0) != 0 }) {
+        if let display = onlineDisplays().first(where: { CGDisplayIsBuiltin($0) != 0 }) {
             lastDisplay = display
         }
         return lastDisplay

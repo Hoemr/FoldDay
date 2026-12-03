@@ -460,7 +460,7 @@ struct FoldDaySettings: View {
                 }
 
                 SettingsCard {
-                    SettingsToggle(title: "启用蓝牙感应", detail: "合盖时暂停，开盖后恢复感应。", binding: setting(\.enabled))
+                    SettingsToggle(title: "启用蓝牙感应", detail: "开盖或连接外屏时可用。", binding: setting(\.enabled))
                     SettingsDividingLine()
                     SettingsToggle(title: "设备靠近时解锁", detail: "信号达到解锁阈值时解锁。", binding: setting(\.unlockOnApproach)) {
                         stepper("解锁阈值", \.unlockRSSI, -99 ... -20, "dBm")
@@ -558,15 +558,15 @@ struct FoldDaySettings: View {
 final class LidAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let controller = LidController()
     private let proximity = ProximityController()
-    private var lidObservation: AnyCancellable?
+    private var desktopObservation: AnyCancellable?
     private var menuItem: NSStatusItem?
     private var settingsMenuItem: NSMenuItem?
     private var quitMenuItem: NSMenuItem?
     private var settingsWindow: NSWindow?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        lidObservation = controller.$status.map(\.lidClosed).removeDuplicates()
-            .sink { [weak proximity] lidClosed in proximity?.setLidOpen(lidClosed == false) }
+        desktopObservation = controller.$status.map(\.desktopAvailable).removeDuplicates()
+            .sink { [weak proximity] available in proximity?.setDesktopAvailable(available) }
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         item.button?.image = NSImage(systemSymbolName: "laptopcomputer", accessibilityDescription: appName)
         let menu = NSMenu()
@@ -650,6 +650,8 @@ enum FoldDayApp {
             let session = CGSessionCopyCurrentDictionary() as? [String: Any]
             let locked = session?["CGSSessionScreenIsLocked"] as? Bool
             print("Lid closed: \(status.lidClosed.map(String.init) ?? "unknown")")
+            print("External display online: \(status.hasExternalDisplay)")
+            print("Bluetooth desktop available: \(status.desktopAvailable)")
             print("On battery: \(status.onBattery.map(String.init) ?? "unknown")")
             print("Battery percentage: \(status.batteryPercent.map(String.init) ?? "unknown")")
             print("SleepDisabled: \(rootFlag("SleepDisabled").map(String.init) ?? "unset")")

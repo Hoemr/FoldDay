@@ -36,7 +36,7 @@ final class ProximityController: NSObject, ObservableObject, CBCentralManagerDel
     private var readRSSI: Timer?
     private var displayWakeAssertion: IOPMAssertionID = 0
     private var session = ProximitySession()
-    private var lidOpen = false
+    private var desktopAvailable = false
     private var systemSleeping = false
     private var displaySleeping = false
     private var pendingUnlock: DispatchWorkItem?
@@ -129,10 +129,10 @@ final class ProximityController: NSObject, ObservableObject, CBCentralManagerDel
         defaults.set(try? JSONEncoder().encode(profile), forKey: "proximityProfile")
     }
 
-    func setLidOpen(_ open: Bool) {
-        guard lidOpen != open else { return }
-        lidOpen = open
-        if !open { session = ProximitySession() }
+    func setDesktopAvailable(_ available: Bool) {
+        guard desktopAvailable != available else { return }
+        desktopAvailable = available
+        if !available { session = ProximitySession() }
         refreshMonitoring()
     }
 
@@ -201,9 +201,9 @@ final class ProximityController: NSObject, ObservableObject, CBCentralManagerDel
             status = profile.options.enabled ? "请先添加蓝牙设备" : "蓝牙感应已关闭"
             return
         }
-        guard lidOpen, !systemSleeping else {
+        guard desktopAvailable, !systemSleeping else {
             stopMonitoring()
-            if !lidOpen { status = "合盖时暂停蓝牙锁屏与解锁" }
+            if !desktopAvailable { status = "合盖且无外屏时暂停蓝牙感应" }
             else { status = "系统睡眠期间暂停" }
             return
         }
@@ -455,7 +455,7 @@ final class ProximityController: NSObject, ObservableObject, CBCentralManagerDel
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
             self.pendingUnlock = nil
-            guard self.monitoringEnabled, self.central?.state == .poweredOn, self.lidOpen,
+            guard self.monitoringEnabled, self.central?.state == .poweredOn, self.desktopAvailable,
                   !self.editingPassword, !self.displaySleeping, self.profile.options.unlockOnApproach,
                   self.hasFreshNearbyDevice(at: ProcessInfo.processInfo.systemUptime),
                   AXIsProcessTrusted(), CGPreflightPostEventAccess(),

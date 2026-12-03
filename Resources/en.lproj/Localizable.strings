@@ -61,7 +61,7 @@
 "移除" = "Remove";
 "移除%@" = "Remove %@";
 "启用蓝牙感应" = "Enable Bluetooth Proximity";
-"合盖时暂停，开盖后恢复感应。" = "Pause with the lid closed, resume when it opens.";
+"开盖或连接外屏时可用。" = "Works with the lid open or an external display connected.";
 "设备靠近时解锁" = "Unlock on Approach";
 "信号达到解锁阈值时解锁。" = "Unlock when the signal reaches this level.";
 "解锁阈值" = "Unlock threshold";
@@ -100,7 +100,7 @@
 "无法删除折昼保存的钥匙串密码。" = "Could not delete FoldDay’s saved Keychain password.";
 "无法读取钥匙串中的解锁密码。请在设置中重新保存。" = "Could not read the unlock password. Save it again in Settings.";
 "请先添加蓝牙设备" = "Add a Bluetooth device to get started";
-"合盖时暂停蓝牙锁屏与解锁" = "Bluetooth lock and unlock are paused with the lid closed";
+"合盖且无外屏时暂停蓝牙感应" = "Bluetooth paused with the lid closed and no external display";
 "系统睡眠期间暂停" = "Paused during system sleep";
 "正在启用蓝牙" = "Starting Bluetooth";
 "需要 macOS 蓝牙权限" = "macOS Bluetooth permission required";
