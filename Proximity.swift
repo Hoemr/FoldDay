@@ -311,9 +311,8 @@ final class ProximityController: NSObject, ObservableObject, CBCentralManagerDel
         if profile.options.useConnectedRSSI, peripherals[peripheral.identifier] == nil {
             track(peripheral, with: manager)
         }
-        if displaySleeping || peripheral.state != .connected || !profile.options.useConnectedRSSI {
-            observe(peripheral.identifier, rssi: RSSI.intValue)
-        }
+        // A connected peripheral may advertise even while link RSSI reads are failing.
+        observe(id, rssi: RSSI.intValue)
     }
 
     private func track(_ peripheral: CBPeripheral, with manager: CBCentralManager) {
@@ -327,17 +326,31 @@ final class ProximityController: NSObject, ObservableObject, CBCentralManagerDel
         guard manager === central, peripherals[peripheral.identifier] === peripheral else { return }
         peripheral.readRSSI()
         guard readRSSI == nil else { return }
-        let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
-            guard let self else { return }
-            for peripheral in self.peripherals.values where peripheral.state == .connected {
-                peripheral.readRSSI()
-            }
-        }
+        let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in self?.sampleConnectedPeripherals() }
         readRSSI = timer
         RunLoop.main.add(timer, forMode: .common)
     }
 
+    private func sampleConnectedPeripherals() {
+        guard central?.state == .poweredOn else { return }
+        for peripheral in peripherals.values where peripheral.state == .connected { peripheral.readRSSI() }
+    }
+
+    func centralManager(_ manager: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
+        guard manager === central, peripherals[peripheral.identifier] === peripheral else { return }
+        if (error as? CBError)?.code == .peerRemovedPairingInformation {
+            // Keep this record so every advertisement does not trigger another failed connection.
+            log.notice("Selected device no longer has the BLE pairing; listening for advertisements")
+            return
+        }
+        forgetConnection(peripheral, from: manager)
+    }
+
     func centralManager(_ manager: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
+        forgetConnection(peripheral, from: manager)
+    }
+
+    private func forgetConnection(_ peripheral: CBPeripheral, from manager: CBCentralManager) {
         guard manager === central, peripherals[peripheral.identifier] === peripheral else { return }
         peripherals.removeValue(forKey: peripheral.identifier)
         if !peripherals.values.contains(where: { $0.state == .connected }) {
@@ -355,9 +368,11 @@ final class ProximityController: NSObject, ObservableObject, CBCentralManagerDel
         guard monitoringEnabled else { return }
         let options = profile.options
         let now = ProcessInfo.processInfo.systemUptime
+        let hadSignal = evidence[id]?.filteredRSSI != nil
         guard evidence[id, default: ProximityEvidence()].observe(
             rssi: rssi, now: now, unlockRSSI: options.unlockRSSI, lockRSSI: options.lockRSSI
         ) else { return }
+        if !hadSignal { log.notice("Received a fresh reading from a selected Bluetooth device") }
         updatePresence(now)
         scheduleExpiry(now)
     }
@@ -544,6 +559,19 @@ final class ProximityController: NSObject, ObservableObject, CBCentralManagerDel
         displaySleeping = false
         releaseDisplayWakeAssertion()
         if ScreenSession.isLocked == true { session.displayWokeWhileLocked() }
+        if monitoringEnabled {
+            log.notice("Display woke; checking selected Bluetooth devices")
+            if profile.options.useConnectedRSSI, central?.state == .poweredOn,
+               !peripherals.values.contains(where: { $0.state == .connected }),
+               evidence.values.allSatisfy({ $0.filteredRSSI == nil }) {
+                // CoreBluetooth leaves a pending connect open indefinitely. Renew it on actual wake.
+                log.notice("Restarting Bluetooth discovery on display wake without a signal")
+                stopMonitoring()
+                refreshMonitoring()
+            } else {
+                sampleConnectedPeripherals()
+            }
+        }
         updatePresence(ProcessInfo.processInfo.systemUptime)
     }
 

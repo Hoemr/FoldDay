@@ -10,6 +10,27 @@ enum ProximityWakeTests {
         precondition(!MacStatus(lidClosed: true, onBattery: false, batteryPercent: 80,
                                 hasExternalDisplay: false).desktopAvailable)
 
+        // The paired iQOO advertised in short bursts 8–11 seconds apart.
+        var sparse = ProximityEvidence()
+        sparse.observe(rssi: -68, now: 0, unlockRSSI: -85, lockRSSI: -85)
+        precondition(!sparse.isStablyClose(now: 0))
+        sparse.observe(rssi: -71, now: 8.187, unlockRSSI: -85, lockRSSI: -85)
+        precondition(sparse.isStablyClose(now: 8.187))
+        sparse.observe(rssi: -71, now: 8.188, unlockRSSI: -85, lockRSSI: -85)
+        precondition(sparse.isStablyClose(now: 8.538))
+        precondition(!sparse.isStablyClose(now: 13.3))
+        sparse.observe(rssi: -70, now: 19.414, unlockRSSI: -85, lockRSSI: -85)
+        precondition(sparse.isStablyClose(now: 19.414))
+        sparse.observe(rssi: -92, now: 20, unlockRSSI: -85, lockRSSI: -85)
+        precondition(!sparse.isStablyClose(now: 20))
+        sparse.observe(rssi: -70, now: 27, unlockRSSI: -85, lockRSSI: -85)
+        precondition(!sparse.isStablyClose(now: 27))
+        sparse.observe(rssi: -70, now: 43, unlockRSSI: -85, lockRSSI: -85)
+        precondition(!sparse.isStablyClose(now: 43))
+        sparse.expireSignal()
+        sparse.observe(rssi: -70, now: 50, unlockRSSI: -85, lockRSSI: -85)
+        precondition(!sparse.isStablyClose(now: 50))
+
         var device = ProximityEvidence()
         device.observe(rssi: -59, now: 0, unlockRSSI: -85, lockRSSI: -85)
         device.observe(rssi: -59, now: 1, unlockRSSI: -85, lockRSSI: -85)
@@ -43,6 +64,6 @@ enum ProximityWakeTests {
         precondition(session.consumeUnlockAttempt())
         precondition(!session.consumeUnlockAttempt())
 
-        print("Nearby-without-departure wake and single unlock attempt passed.")
+        print("Sparse iQOO signal, wake, freshness, and single unlock attempt passed.")
     }
 }

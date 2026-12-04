@@ -9,17 +9,25 @@ struct ProximityEvidence {
     private var samples: [Int] = []
     private var closeSince: TimeInterval?
     private var closeSampleCount = 0
+    private var sparseNearbyAt: TimeInterval?
     private var weakSince: TimeInterval?
     private(set) var lastSampleAt: TimeInterval?
     private(set) var filteredRSSI: Int?
     static let maximumSampleGap: TimeInterval = 5
+    private static let maximumNearbyGap: TimeInterval = 15
 
     @discardableResult
     mutating func observe(rssi: Int, now: TimeInterval, unlockRSSI: Int, lockRSSI: Int) -> Bool {
         guard (-126..<0).contains(rssi) else { return false }
         if let last = lastSampleAt, now - last > Self.maximumSampleGap {
+            // Some phones advertise in bursts. Keep the close confirmation, not the old
+            // display reading or weak-signal history, when both adjacent samples are strong.
+            let confirmsSparseNearby = now - last <= Self.maximumNearbyGap && rssi >= unlockRSSI
+                && (samples.last.map { $0 >= unlockRSSI } ?? false)
             self = Self()
+            if confirmsSparseNearby { sparseNearbyAt = now }
         }
+        if rssi < unlockRSSI { sparseNearbyAt = nil }
         samples.append(rssi)
         if samples.count > 5 { samples.removeFirst() }
         let filtered = samples.sorted()[(samples.count - 1) / 2]
@@ -45,7 +53,9 @@ struct ProximityEvidence {
     }
 
     func isStablyClose(now: TimeInterval) -> Bool {
-        guard let since = closeSince, closeSampleCount >= 2, isFresh(now: now) else { return false }
+        guard isFresh(now: now) else { return false }
+        if let sparseNearbyAt, now - sparseNearbyAt <= Self.maximumSampleGap { return true }
+        guard let since = closeSince, closeSampleCount >= 2 else { return false }
         return now - since >= 0.6
     }
 
@@ -64,6 +74,7 @@ struct ProximityEvidence {
         samples.removeAll()
         closeSince = nil
         closeSampleCount = 0
+        sparseNearbyAt = nil
         weakSince = nil
         filteredRSSI = nil
         // Keep the last valid timestamp so a real, prolonged loss remains detectable.
