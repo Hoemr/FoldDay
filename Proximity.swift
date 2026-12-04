@@ -423,31 +423,28 @@ final class ProximityController: NSObject, ObservableObject, CBCentralManagerDel
         if status != display { status = display }
         updateDisplayAssertion()
         guard !editingPassword, let locked = ScreenSession.isLocked else { return }
+        if locked { session.screenLocked(at: now) }
         if hasFreshNearbyDevice(at: now) {
             session.sawNearby()
             if displaySleeping {
                 wakeDisplayIfEnabled()
             } else if locked {
-                scheduleUnlock()
+                scheduleUnlock(at: now)
             }
             return
         }
-        guard !near else { return }
+        guard !locked, !near, options.lockOnDeparture, session.wasNearby else { return }
         let readings = tracked.map { evidence[$0] ?? ProximityEvidence() }
         let idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .init(rawValue: UInt32.max)!)
         guard AutomaticLockSafety.reason(evidence: readings, requireAllAway: options.lockRequiresAll,
-                                         now: now, idleSeconds: locked ? delay : idle,
+                                         now: now, idleSeconds: idle,
                                          awayDelay: delay, signalTimeout: timeout) != nil else { return }
-        if locked {
-            session.sawAwayWhileLocked()
-        } else if options.lockOnDeparture && session.wasNearby {
-            let locked = ScreenSession.lock()
-            session.requestedLock(accepted: locked)
-            if locked {
-                log.notice("Locked the screen after measured departure")
-            } else {
-                error = "macOS 未接受自动锁屏请求。"
-            }
+        let didLock = ScreenSession.lock()
+        session.requestedLock()
+        if didLock {
+            log.notice("Locked the screen after measured departure")
+        } else {
+            error = "macOS 未接受自动锁屏请求。"
         }
     }
 
@@ -456,8 +453,14 @@ final class ProximityController: NSObject, ObservableObject, CBCentralManagerDel
                                 profile.options.keepDisplayAwake && ScreenSession.isLocked == false)
     }
 
-    private func hasFreshNearbyDevice(at now: TimeInterval) -> Bool {
-        let close = profile.devices.map { evidence[$0]?.isStablyClose(now: now) == true }
+    private func hasFreshNearbyDevice(at now: TimeInterval, lockedSince: TimeInterval? = nil) -> Bool {
+        let close = profile.devices.map { id in
+            if let lockedSince {
+                return evidence[id]?.confirmsUnlock(now: now, lockedSince: lockedSince,
+                                                    unlockRSSI: profile.options.unlockRSSI) == true
+            }
+            return evidence[id]?.isStablyClose(now: now) == true
+        }
         guard !close.isEmpty else { return false }
         return profile.options.unlockRequiresAll ? close.allSatisfy { $0 } : close.contains(true)
     }
@@ -485,15 +488,16 @@ final class ProximityController: NSObject, ObservableObject, CBCentralManagerDel
         pendingUnlock = nil
     }
 
-    private func scheduleUnlock() {
+    private func scheduleUnlock(at now: TimeInterval) {
         guard pendingUnlock == nil, session.canAttemptUnlock, profile.options.unlockOnApproach,
-              accessibilityAllowed, credentialAccess == .available else { return }
+              accessibilityAllowed, credentialAccess == .available,
+              let lockedSince = session.lockedSince, hasFreshNearbyDevice(at: now, lockedSince: lockedSince) else { return }
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
             self.pendingUnlock = nil
             guard self.monitoringEnabled, self.central?.state == .poweredOn, self.desktopAvailable,
                   !self.editingPassword, !self.displaySleeping, self.profile.options.unlockOnApproach,
-                  self.hasFreshNearbyDevice(at: ProcessInfo.processInfo.systemUptime),
+                  self.hasFreshNearbyDevice(at: ProcessInfo.processInfo.systemUptime, lockedSince: lockedSince),
                   AXIsProcessTrusted(), CGPreflightPostEventAccess(),
                   ScreenSession.isLocked == true, self.session.consumeUnlockAttempt() else { return }
             guard let secret = UnlockCredential.read(),
@@ -508,7 +512,7 @@ final class ProximityController: NSObject, ObservableObject, CBCentralManagerDel
             self.log.notice("Submitted one unlock attempt after fresh nearby Bluetooth readings")
         }
         pendingUnlock = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(0.35, session.unlockUIReadyAt - now), execute: work)
     }
 
     func refreshNames() {
@@ -558,7 +562,11 @@ final class ProximityController: NSObject, ObservableObject, CBCentralManagerDel
     @objc private func displayDidWake() {
         displaySleeping = false
         releaseDisplayWakeAssertion()
-        if ScreenSession.isLocked == true { session.displayWokeWhileLocked() }
+        let now = ProcessInfo.processInfo.systemUptime
+        if ScreenSession.isLocked == true {
+            cancelPendingUnlock()
+            session.displayWokeWhileLocked(at: now)
+        }
         if monitoringEnabled {
             log.notice("Display woke; checking selected Bluetooth devices")
             if profile.options.useConnectedRSSI, central?.state == .poweredOn,
@@ -572,10 +580,16 @@ final class ProximityController: NSObject, ObservableObject, CBCentralManagerDel
                 sampleConnectedPeripherals()
             }
         }
-        updatePresence(ProcessInfo.processInfo.systemUptime)
+        updatePresence(now)
     }
 
-    @objc private func screenDidLock() { updateDisplayAssertion() }
+    @objc private func screenDidLock() {
+        updateDisplayAssertion()
+        guard monitoringEnabled else { return }
+        session.screenLocked(at: ProcessInfo.processInfo.systemUptime)
+        log.notice("Screen locked; waiting for a new nearby Bluetooth reading")
+        sampleConnectedPeripherals()
+    }
 
     @objc private func screenDidUnlock() {
         cancelPendingUnlock()

@@ -42,15 +42,24 @@ struct ProximityProfile: Codable, Equatable {
 
 struct ProximitySession {
     private(set) var wasNearby = false
-    private var mayUnlock = false
+    private(set) var lockedSince: TimeInterval?
+    private(set) var unlockUIReadyAt: TimeInterval = 0
     private var requestedWake = false
     private var submittedUnlock = false
 
-    var canAttemptUnlock: Bool { mayUnlock && !submittedUnlock }
+    var canAttemptUnlock: Bool { lockedSince != nil && !submittedUnlock }
 
     mutating func sawNearby() { wasNearby = true }
-    mutating func sawAwayWhileLocked() { mayUnlock = true }
-    mutating func displayWokeWhileLocked() { mayUnlock = true }
+    mutating func screenLocked(at now: TimeInterval) {
+        guard lockedSince == nil else { return }
+        lockedSince = now
+        unlockUIReadyAt = now + 1.2
+    }
+
+    mutating func displayWokeWhileLocked(at now: TimeInterval) {
+        screenLocked(at: now)
+        unlockUIReadyAt = now + 1.2
+    }
 
     mutating func requestDisplayWake() -> Bool {
         guard !requestedWake else { return false }
@@ -60,13 +69,12 @@ struct ProximitySession {
 
     mutating func displaySleptWhileUnlocked() { requestedWake = false }
 
-    mutating func requestedLock(accepted: Bool) {
+    mutating func requestedLock() {
         wasNearby = false
-        mayUnlock = accepted
     }
     mutating func unlocked(nearby: Bool) {
         wasNearby = nearby
-        mayUnlock = false
+        lockedSince = nil
         requestedWake = false
         submittedUnlock = false
     }

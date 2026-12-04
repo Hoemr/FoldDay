@@ -59,6 +59,12 @@ struct ProximityEvidence {
         return now - since >= 0.6
     }
 
+    func confirmsUnlock(now: TimeInterval, lockedSince: TimeInterval, unlockRSSI: Int) -> Bool {
+        guard let lastSampleAt, lastSampleAt >= lockedSince,
+              let latest = samples.last, latest >= unlockRSSI else { return false }
+        return isStablyClose(now: now)
+    }
+
     func isWeak(now: TimeInterval, delay: TimeInterval) -> Bool {
         guard let since = weakSince, isFresh(now: now) else { return false }
         return now - since >= delay

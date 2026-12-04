@@ -40,30 +40,46 @@ enum ProximityWakeTests {
         session.sawNearby()
         precondition(!session.canAttemptUnlock)
 
+        // Manual lock while the display and nearby phone both stay on.
+        session.screenLocked(at: 1.5)
+        precondition(session.canAttemptUnlock)
+        precondition(session.unlockUIReadyAt >= 2.7)
+        precondition(!device.confirmsUnlock(now: 1.5, lockedSince: 1.5, unlockRSSI: -85))
+        device.observe(rssi: -60, now: 2, unlockRSSI: -85, lockRSSI: -85)
+        precondition(device.confirmsUnlock(now: 2.7, lockedSince: 1.5, unlockRSSI: -85))
+        device.observe(rssi: -93, now: 2.8, unlockRSSI: -85, lockRSSI: -85)
+        precondition(!device.confirmsUnlock(now: 2.8, lockedSince: 1.5, unlockRSSI: -85))
+        precondition(session.consumeUnlockAttempt())
+        session.screenLocked(at: 3)
+        precondition(!session.consumeUnlockAttempt())
+        session.unlocked(nearby: true)
+
         // The phone never left. A sleeping display requires fresh samples.
         device.expireSignal()
-        precondition(!device.isStablyClose(now: 2))
-        device.observe(rssi: -63, now: 2, unlockRSSI: -85, lockRSSI: -85)
-        precondition(!device.isStablyClose(now: 2))
-        device.observe(rssi: -62, now: 3, unlockRSSI: -85, lockRSSI: -85)
-        precondition(device.isStablyClose(now: 3))
+        precondition(!device.isStablyClose(now: 4))
+        device.observe(rssi: -63, now: 4, unlockRSSI: -85, lockRSSI: -85)
+        precondition(!device.isStablyClose(now: 4))
+        device.observe(rssi: -62, now: 5, unlockRSSI: -85, lockRSSI: -85)
+        precondition(device.isStablyClose(now: 5))
         precondition(session.requestDisplayWake())
         precondition(!session.requestDisplayWake())
         precondition(!session.canAttemptUnlock)
 
-        session.displayWokeWhileLocked()
+        session.displayWokeWhileLocked(at: 5)
+        precondition(session.unlockUIReadyAt == 6.2)
         precondition(session.consumeUnlockAttempt())
-        session.displayWokeWhileLocked()
+        session.displayWokeWhileLocked(at: 7)
         precondition(!session.consumeUnlockAttempt())
         session.unlocked(nearby: true)
         precondition(session.requestDisplayWake())
         precondition(!session.canAttemptUnlock)
 
         // An automatically locked screen can still unlock after a measured return.
-        session.requestedLock(accepted: true)
+        session.requestedLock()
+        session.screenLocked(at: 8)
         precondition(session.consumeUnlockAttempt())
         precondition(!session.consumeUnlockAttempt())
 
-        print("Sparse iQOO signal, wake, freshness, and single unlock attempt passed.")
+        print("Manual lock with the display on, post-lock signal, sparse signal and single unlock attempt passed.")
     }
 }

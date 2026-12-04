@@ -59,6 +59,8 @@ Open FoldDay and choose **FoldDay Settings…** from its menu bar icon. The **La
 
 With **Wake Display on Approach** enabled, fresh readings from a selected device can wake the display even if the device stayed nearby. If the screen is locked, FoldDay checks for a nearby device before attempting to unlock it.
 
+With **Unlock on Approach** enabled, manually locking the screen also starts a new proximity check. A fresh nearby reading after that lock can trigger automatic unlock while the display is still on.
+
 If macOS asks FoldDay to authorize the saved password again after an update, open **Bluetooth Lock → Reauthorize Keychain Access…**. Choose **Always Allow** in the macOS prompt to restore automatic unlock.
 
 ## Compatibility
