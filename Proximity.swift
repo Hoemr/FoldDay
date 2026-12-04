@@ -13,6 +13,12 @@ struct ProximityDevice: Identifiable, Equatable {
     var rssi: Int? = nil
 }
 
+enum CredentialAccess: String {
+    case missing
+    case available
+    case authorizationRequired = "authorization required"
+}
+
 final class ProximityController: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     @Published private(set) var profile = ProximityProfile()
     @Published private(set) var devices: [ProximityDevice] = []
@@ -20,9 +26,12 @@ final class ProximityController: NSObject, ObservableObject, CBCentralManagerDel
     @Published private(set) var discovering = false
     @Published private(set) var nearby = false
     @Published private(set) var accessibilityAllowed = false
-    @Published private(set) var hasCredential = false
+    @Published private(set) var credentialAccess: CredentialAccess = .missing
     @Published private(set) var status = "蓝牙感应已关闭"
     @Published private(set) var error: String?
+
+    var hasCredential: Bool { credentialAccess != .missing }
+    static var currentCredentialAccess: CredentialAccess { UnlockCredential.access }
 
     private let defaults = UserDefaults.standard
     private let assertion = DesktopAssertion(name: "FoldDay: Bluetooth device nearby")
@@ -138,7 +147,19 @@ final class ProximityController: NSObject, ObservableObject, CBCentralManagerDel
 
     @objc func refreshPermissions() {
         accessibilityAllowed = AXIsProcessTrusted() && CGPreflightPostEventAccess()
-        hasCredential = UnlockCredential.exists()
+        if ScreenSession.isLocked == false {
+            credentialAccess = Self.currentCredentialAccess
+        }
+    }
+
+    func authorizeSavedPassword() {
+        guard ScreenSession.isLocked == false, credentialAccess == .authorizationRequired, !editingPassword else { return }
+        editingPassword = true
+        cancelPendingUnlock()
+        defer { editingPassword = false }
+        _ = UnlockCredential.read(promptForAccess: true)
+        refreshPermissions()
+        error = credentialAccess == .available ? nil : "请在系统钥匙串提示中选择「始终允许」，以便锁屏后自动解锁。"
     }
 
     func requestAccessibility() {
@@ -183,10 +204,10 @@ final class ProximityController: NSObject, ObservableObject, CBCentralManagerDel
                 error = "请输入当前 Mac 账户的登录密码。"
                 return
             }
-            if UnlockCredential.store(Data(field.stringValue.utf8)) { hasCredential = true }
+            if UnlockCredential.store(Data(field.stringValue.utf8)) { refreshPermissions() }
             else { error = "无法写入本机钥匙串。" }
         } else if choice == .alertThirdButtonReturn {
-            if UnlockCredential.remove() { hasCredential = false }
+            if UnlockCredential.remove() { credentialAccess = .missing }
             else { error = "无法删除折昼保存的钥匙串密码。" }
         }
     }
@@ -451,7 +472,7 @@ final class ProximityController: NSObject, ObservableObject, CBCentralManagerDel
 
     private func scheduleUnlock() {
         guard pendingUnlock == nil, session.canAttemptUnlock, profile.options.unlockOnApproach,
-              accessibilityAllowed, hasCredential else { return }
+              accessibilityAllowed, credentialAccess == .available else { return }
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
             self.pendingUnlock = nil
@@ -462,7 +483,8 @@ final class ProximityController: NSObject, ObservableObject, CBCentralManagerDel
                   ScreenSession.isLocked == true, self.session.consumeUnlockAttempt() else { return }
             guard let secret = UnlockCredential.read(),
                   let password = String(data: secret, encoding: .utf8), !password.isEmpty else {
-                self.error = "无法读取钥匙串中的解锁密码。请在设置中重新保存。"
+                self.credentialAccess = Self.currentCredentialAccess
+                self.error = "折昼无法读取已存密码。请在「蓝牙锁屏」中重新授权钥匙串。"
                 self.log.error("Unlock credential is unavailable in the login keychain")
                 return
             }
@@ -531,22 +553,34 @@ final class ProximityController: NSObject, ObservableObject, CBCentralManagerDel
         cancelPendingUnlock()
         releaseDisplayWakeAssertion()
         session.unlocked(nearby: nearby)
+        refreshPermissions()
         updateDisplayAssertion()
     }
 }
 
 private enum UnlockCredential {
-    static func exists() -> Bool {
-        FoldDayReadKeychainWithoutPrompt(identity as CFDictionary, nil) == errSecSuccess
+    static var access: CredentialAccess {
+        guard FoldDayReadKeychainWithoutPrompt(identity as CFDictionary, nil) != errSecItemNotFound else {
+            return .missing
+        }
+        return read() == nil ? .authorizationRequired : .available
     }
 
-    static func read() -> Data? {
+    static func read(promptForAccess: Bool = false) -> Data? {
         var query = identity
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
-        var item: Unmanaged<CFTypeRef>?
-        guard FoldDayReadKeychainWithoutPrompt(query as CFDictionary, &item) == errSecSuccess,
-              let data = item?.takeRetainedValue() as? Data, !data.isEmpty else { return nil }
+        let item: CFTypeRef?
+        if promptForAccess {
+            var result: CFTypeRef?
+            guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess else { return nil }
+            item = result
+        } else {
+            var result: Unmanaged<CFTypeRef>?
+            guard FoldDayReadKeychainWithoutPrompt(query as CFDictionary, &result) == errSecSuccess else { return nil }
+            item = result?.takeRetainedValue()
+        }
+        guard let data = item as? Data, !data.isEmpty else { return nil }
         return data
     }
 

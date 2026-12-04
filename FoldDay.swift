@@ -492,6 +492,13 @@ struct FoldDaySettings: View {
                         }
                     }
                 }
+                if proximity.profile.options.unlockOnApproach && proximity.credentialAccess == .authorizationRequired {
+                    SettingsCard {
+                        SettingsRow(title: "自动解锁需要钥匙串授权") {
+                            Button(tr("重新授权钥匙串…"), action: proximity.authorizeSavedPassword)
+                        }
+                    }
+                }
             }
             if let error = proximity.error {
                 SettingsMessage(text: error)
@@ -652,6 +659,7 @@ enum FoldDayApp {
             print("Lid closed: \(status.lidClosed.map(String.init) ?? "unknown")")
             print("External display online: \(status.hasExternalDisplay)")
             print("Bluetooth desktop available: \(status.desktopAvailable)")
+            print("Unlock credential: \(ProximityController.currentCredentialAccess.rawValue)")
             print("On battery: \(status.onBattery.map(String.init) ?? "unknown")")
             print("Battery percentage: \(status.batteryPercent.map(String.init) ?? "unknown")")
             print("SleepDisabled: \(rootFlag("SleepDisabled").map(String.init) ?? "unset")")

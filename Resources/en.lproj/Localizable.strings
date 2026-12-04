@@ -98,7 +98,10 @@
 "请输入当前 Mac 账户的登录密码。" = "Enter your current Mac login password.";
 "无法写入本机钥匙串。" = "Could not save the password to the local Keychain.";
 "无法删除折昼保存的钥匙串密码。" = "Could not delete FoldDay’s saved Keychain password.";
-"无法读取钥匙串中的解锁密码。请在设置中重新保存。" = "Could not read the unlock password. Save it again in Settings.";
+"自动解锁需要钥匙串授权" = "Auto-unlock needs Keychain access";
+"重新授权钥匙串…" = "Reauthorize Keychain Access…";
+"折昼无法读取已存密码。请在「蓝牙锁屏」中重新授权钥匙串。" = "FoldDay could not read the saved password. Reauthorize Keychain access in Bluetooth Lock.";
+"请在系统钥匙串提示中选择「始终允许」，以便锁屏后自动解锁。" = "Choose Always Allow in the macOS Keychain prompt to enable unlock while the screen is locked.";
 "请先添加蓝牙设备" = "Add a Bluetooth device to get started";
 "合盖且无外屏时暂停蓝牙感应" = "Bluetooth paused with the lid closed and no external display";
 "系统睡眠期间暂停" = "Paused during system sleep";
