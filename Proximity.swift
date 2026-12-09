@@ -426,6 +426,11 @@ final class ProximityController: NSObject, ObservableObject, CBCentralManagerDel
         if locked { session.screenLocked(at: now) }
         if hasFreshNearbyDevice(at: now) {
             session.sawNearby()
+            // A dark wake can deliver Bluetooth data without an awake desktop.
+            if locked, !displaySleeping, !MacStatus.hasAwakeDisplay {
+                displaySleeping = true
+                cancelPendingUnlock()
+            }
             if displaySleeping {
                 wakeDisplayIfEnabled()
             } else if locked {
@@ -499,7 +504,8 @@ final class ProximityController: NSObject, ObservableObject, CBCentralManagerDel
                   !self.editingPassword, !self.displaySleeping, self.profile.options.unlockOnApproach,
                   self.hasFreshNearbyDevice(at: ProcessInfo.processInfo.systemUptime, lockedSince: lockedSince),
                   AXIsProcessTrusted(), CGPreflightPostEventAccess(),
-                  ScreenSession.isLocked == true, self.session.consumeUnlockAttempt() else { return }
+                  ScreenSession.isLocked == true, MacStatus.hasAwakeDisplay,
+                  self.session.canAttemptUnlock else { return }
             guard let secret = UnlockCredential.read(),
                   let password = String(data: secret, encoding: .utf8), !password.isEmpty else {
                 self.credentialAccess = Self.currentCredentialAccess
@@ -507,7 +513,8 @@ final class ProximityController: NSObject, ObservableObject, CBCentralManagerDel
                 self.log.error("Unlock credential is unavailable in the login keychain")
                 return
             }
-            guard ScreenSession.isLocked == true else { return }
+            guard ScreenSession.isLocked == true, MacStatus.hasAwakeDisplay,
+                  self.session.consumeUnlockAttempt() else { return }
             ScreenSession.submit(password)
             self.log.notice("Submitted one unlock attempt after fresh nearby Bluetooth readings")
         }
@@ -560,12 +567,13 @@ final class ProximityController: NSObject, ObservableObject, CBCentralManagerDel
     }
 
     @objc private func displayDidWake() {
+        let wasSleeping = displaySleeping
         displaySleeping = false
         releaseDisplayWakeAssertion()
         let now = ProcessInfo.processInfo.systemUptime
         if ScreenSession.isLocked == true {
             cancelPendingUnlock()
-            session.displayWokeWhileLocked(at: now)
+            session.displayWokeWhileLocked(at: now, afterSleep: wasSleeping)
         }
         if monitoringEnabled {
             log.notice("Display woke; checking selected Bluetooth devices")

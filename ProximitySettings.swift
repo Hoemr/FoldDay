@@ -56,8 +56,9 @@ struct ProximitySession {
         unlockUIReadyAt = now + 1.2
     }
 
-    mutating func displayWokeWhileLocked(at now: TimeInterval) {
+    mutating func displayWokeWhileLocked(at now: TimeInterval, afterSleep: Bool) {
         screenLocked(at: now)
+        if afterSleep { submittedUnlock = false }
         unlockUIReadyAt = now + 1.2
     }
 

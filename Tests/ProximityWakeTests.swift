@@ -65,10 +65,18 @@ enum ProximityWakeTests {
         precondition(!session.requestDisplayWake())
         precondition(!session.canAttemptUnlock)
 
-        session.displayWokeWhileLocked(at: 5)
+        session.displayWokeWhileLocked(at: 5, afterSleep: true)
         precondition(session.unlockUIReadyAt == 6.2)
         precondition(session.consumeUnlockAttempt())
-        session.displayWokeWhileLocked(at: 7)
+        session.displayWokeWhileLocked(at: 7, afterSleep: false)
+        precondition(!session.consumeUnlockAttempt())
+        // An earlier attempt left the same lock session active. A genuine new
+        // wake may try once more, but a duplicate wake notification cannot rearm it.
+        session.displayWokeWhileLocked(at: 12, afterSleep: true)
+        precondition(session.lockedSince == 5)
+        precondition(session.unlockUIReadyAt == 13.2)
+        precondition(session.consumeUnlockAttempt())
+        session.displayWokeWhileLocked(at: 13, afterSleep: false)
         precondition(!session.consumeUnlockAttempt())
         session.unlocked(nearby: true)
         precondition(session.requestDisplayWake())
@@ -80,6 +88,6 @@ enum ProximityWakeTests {
         precondition(session.consumeUnlockAttempt())
         precondition(!session.consumeUnlockAttempt())
 
-        print("Manual lock with the display on, post-lock signal, sparse signal and single unlock attempt passed.")
+        print("Manual lock, post-lock signal, sparse signal and one unlock attempt per real wake passed.")
     }
 }

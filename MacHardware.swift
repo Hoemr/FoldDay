@@ -12,6 +12,10 @@ struct MacStatus {
 
     var desktopAvailable: Bool { lidClosed == false || hasExternalDisplay }
 
+    static var hasAwakeDisplay: Bool {
+        onlineDisplays().contains { CGDisplayIsActive($0) != 0 && CGDisplayIsAsleep($0) == 0 }
+    }
+
     static func read() -> Self {
         let lid = rootFlag("AppleClamshellState")
         // Online displays include sleeping displays, which can still be woken.

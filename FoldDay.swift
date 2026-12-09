@@ -659,6 +659,7 @@ enum FoldDayApp {
             print("Lid closed: \(status.lidClosed.map(String.init) ?? "unknown")")
             print("External display online: \(status.hasExternalDisplay)")
             print("Bluetooth desktop available: \(status.desktopAvailable)")
+            print("Display awake: \(MacStatus.hasAwakeDisplay)")
             print("Unlock credential: \(ProximityController.currentCredentialAccess.rawValue)")
             print("On battery: \(status.onBattery.map(String.init) ?? "unknown")")
             print("Battery percentage: \(status.batteryPercent.map(String.init) ?? "unknown")")
